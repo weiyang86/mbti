@@ -98,10 +98,11 @@
         v-for="(product, index) in products"
         :key="product.code"
         class="plan-option"
-        :class="{ active: activePlanCode === product.code }"
+        :class="{ active: activePlanCode === product.code, disabled: !product.saleable }"
         @click="choosePlan(product.code)"
       >
         <text v-if="index === 0" class="recommended">先从这一套开始</text>
+        <text v-if="!product.saleable" class="unavailable-tag">暂不可下单</text>
         <text class="strong">{{ product.name }}</text>
         <text class="b">{{ priceLabel(product) }}</text>
         <text class="small">{{ product.description }}</text>
@@ -557,6 +558,18 @@ function showRedeem() {
 .plan-option {
   min-height: 155px;
   cursor: pointer;
+}
+.plan-option.disabled {
+  opacity: 0.62;
+}
+.plan-option .unavailable-tag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(41, 36, 50, 0.06);
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 16px;
 }
 
 .faq-item {

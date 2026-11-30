@@ -144,7 +144,7 @@ export function validateCategory<K extends MbtiCategory>(key: K, input: unknown)
   if (key === "assessment") {
     const q = (v as MbtiValues["assessment"]).questions; unique(q.map(q => q.id)); unique(q.map(q => q.index));
     if (["EI", "SN", "TF", "JP"].some(d => q.filter(q => q.dimension === d).length !== 3)) invalid();
-    for (const item of q) { unique(item.options.map(o => o.id)); unique(item.options.map(o => o.label.trim())); if (item.options.some(o => !item.dimension.toLowerCase().includes(o.id))) invalid(); }
+    for (const item of q) { unique(item.options.map(o => o.id)); if (item.options.some(o => !item.dimension.toLowerCase().includes(o.id))) invalid(); }
   }
   if (key === "retention") { const r = v as MbtiValues["retention"]; unique(r.tags); unique(r.days); }
   return structuredClone(v);
