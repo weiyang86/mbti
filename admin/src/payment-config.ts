@@ -157,6 +157,8 @@ export function credentialProblem(field: CredentialField, value: string): string
     return text.length === 32 ? null : `APIv3 密钥必须是 32 位，当前是 ${text.length} 位`
   }
   if (field === 'appSecret') return /\s/.test(text) ? 'AppSecret 不能包含空白字符或换行' : null
+  if (text.includes('\\n') && !text.includes('\n')) return '内容里的换行是字面 \\n，请用真实换行重新粘贴'
+  if (!text.includes('-----END')) return '缺少 END 行，内容可能不完整，请重新粘贴完整文件'
   const kind = pemKind(text)
   if (field === 'privateKey') {
     if (kind === 'private') return null
