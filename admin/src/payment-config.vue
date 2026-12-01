@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { configApi } from './config-api'
+import { isUnchangedDraft } from './ops-api'
 import {
   checkPaymentChannel, credentialProblem, errorMessage, paymentChannelMeta, paymentChannels, probePaymentChannel, readPaymentConfig, saveSecretValue,
   validatePaymentSettings, type CredentialField, type PaymentCheck, type PaymentChannel, type PaymentProbe, type PaymentProjection, type PaymentSettings,
@@ -89,7 +90,14 @@ async function save() {
     resetEntry(); snapshot(); syncDirty()
     await load()
     notice.value = `支付参数草稿已保存 · 修订 ${saved.expectedDraftVersion}；发布后新订单使用新参数。`
-  } catch (reason) { error.value = errorMessage(reason) }
+  } catch (reason) {
+    // Credentials were already uploaded; an unchanged draft is not a failure.
+    if (isUnchangedDraft(reason)) {
+      resetEntry(); snapshot(); syncDirty()
+      await load()
+      notice.value = '凭据已更新；支付参数没有其他变化，草稿无需变更。'
+    } else error.value = errorMessage(reason)
+  }
   finally { saving.value = false }
 }
 

@@ -1,4 +1,4 @@
-import { request, OpsApiError } from './ops-api'
+import { request, OpsApiError, isUnchangedDraft } from './ops-api'
 
 export type AiProviderCode = 'deepseek' | 'aliyun'
 
@@ -124,7 +124,7 @@ export function errorMessage(error: unknown): string {
   const status = error instanceof OpsApiError ? error.status : 0
   if (status === 401) return '登录已失效，请重新登录。'
   if (status === 403) return '当前账号缺少 admin.config.manage 或 admin.secret.manage 权限。'
-  if (status === 409) return '配置版本已变化，请重新读取后再保存。'
+  if (status === 409) return isUnchangedDraft(error) ? '配置没有实际变化，草稿无需保存。' : '配置已被其他人更新，请重新读取后再保存。'
   if (status === 422 || status === 400) return 'Base URL、模型或 API Key 格式无效。'
   if (status === 503) return '服务端未配置密钥存储（AIJ_SECRET_STORE_KEY），暂时无法保存 API Key。'
   if (status >= 500) return 'AI 配置服务暂不可用，请稍后重试。'

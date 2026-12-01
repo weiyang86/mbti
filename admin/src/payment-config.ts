@@ -1,4 +1,4 @@
-import { request, OpsApiError } from './ops-api'
+import { request, OpsApiError, isUnchangedDraft } from './ops-api'
 import { configApi, type Projection } from './config-api'
 import { skeletonFor } from './config-form'
 
@@ -206,8 +206,8 @@ export function errorMessage(error: unknown): string {
   const status = error instanceof OpsApiError ? error.status : 0
   if (status === 401) return '登录已失效，请重新登录。'
   if (status === 403) return '需要平台超级管理员、admin.config.manage 与 admin.secret.manage 权限。'
-  if (status === 409) return '配置版本已变化，请重新读取后再保存或发布。'
-  if (status === 503) return '密钥存储或支付配置服务暂不可用，请稍后重试。'
+  if (status === 409) return isUnchangedDraft(error) ? '支付参数没有实际变化，草稿无需保存。' : '配置已被其他人更新，请重新读取后再保存或发布。'
+  if (status === 503) return '服务端密钥存储不可用（AIJ_SECRET_STORE_KEY 缺失或无效），凭据暂时无法保存。'
   if (status >= 500) return '支付配置服务暂不可用，请稍后重试。'
   return error instanceof Error ? error.message : '支付配置请求失败，请重试。'
 }

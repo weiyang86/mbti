@@ -19,6 +19,11 @@ export class OpsApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: 'INVALID_ORDER_RESPONSE') { super(message) }
 }
 
+/** The server rejects a save that would change nothing (`Empty draft diff`); the request itself was valid. */
+export function isUnchangedDraft(error: unknown): boolean {
+  return error instanceof OpsApiError && error.status === 409 && error.message === 'Empty draft diff'
+}
+
 export async function request<T>(path: string, init: RequestInit = {}, retry = true, raw: boolean | 'csv' = false, limitMs = timeoutMs): Promise<T> {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), limitMs)
@@ -49,8 +54,18 @@ export async function request<T>(path: string, init: RequestInit = {}, retry = t
 }
 
 export async function login(username: string, password: string) {
-  await request('/auth/browser-login', { method: 'POST', headers: { 'X-AIJ-Client': 'web' }, body: JSON.stringify({ username, password }) }, false)
-  return session()
+  try {
+    await request('/auth/browser-login', { method: 'POST', headers: { 'X-AIJ-Client': 'web' }, body: JSON.stringify({ username, password }) }, false)
+  } catch (error) {
+    if (error instanceof OpsApiError && error.status === 401) throw new OpsApiError(401, '账号或密码不正确。')
+    throw error
+  }
+  try { return await session() }
+  catch (error) {
+    // Login succeeded, so a 401 here means the browser did not keep the session cookie.
+    if (error instanceof OpsApiError && error.status === 401) throw new OpsApiError(401, '账号密码正确，但浏览器没有保存登录 Cookie；请允许本站 Cookie 或换用无痕窗口重试。')
+    throw error
+  }
 }
 export function session(): Promise<OpsSession> {
   if (!refreshPromise) refreshPromise = request<{ user: OpsSession['user']; csrfToken: string }>('/auth/session', {}, false)
