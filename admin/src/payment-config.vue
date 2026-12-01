@@ -59,7 +59,15 @@ function switchChannel(next: PaymentChannel) {
 
 async function save() {
   if (!settings.value || !projection.value || !canSaveDraft.value || saving.value) return
-  const issues = validatePaymentSettings(settings.value)
+  // Entered credentials are uploaded below, so treat them as configured during validation.
+  const pending: PaymentSettings = { ...settings.value }
+  const refByField: Record<CredentialField, 'privateKeyRef' | 'apiV3KeyRef' | 'platformPublicKeyRef' | 'appSecretRef'> = {
+    privateKey: 'privateKeyRef', apiV3Key: 'apiV3KeyRef', platformPublicKey: 'platformPublicKeyRef', appSecret: 'appSecretRef',
+  }
+  for (const field of Object.keys(refByField) as CredentialField[]) {
+    if (entered[field].trim() && !pending[refByField[field]]) pending[refByField[field]] = 'local://pending-upload'
+  }
+  const issues = validatePaymentSettings(pending)
   if (issues.length) { error.value = issues.join(' '); return }
   const credentialIssues = (['privateKey', 'apiV3Key', 'platformPublicKey', 'appSecret'] as CredentialField[])
     .map(field => credentialProblem(field, entered[field]))
