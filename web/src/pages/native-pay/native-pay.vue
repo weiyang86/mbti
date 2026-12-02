@@ -13,7 +13,8 @@
       <StateView v-if="loading" state="loading" title="正在读取可下单的结果…" />
       <view v-else-if="!results.length" class="notice warn">
         当前浏览器还没有测评结果。请先完成一次测评（或自选类型）并留下结果，再回到本页。
-        <button class="btn secondary full mt" @click="goTest">去做测评</button>
+        <button class="btn secondary full mt" @click="createQuickResult">快速创建一个自选结果（INFP）</button>
+        <button class="btn ghost full mt" @click="goTest">去做测评</button>
       </view>
       <view v-else>
         <view class="h3">选择结果</view>
@@ -93,7 +94,7 @@ import {
   type OrderStatusValue,
   type PaymentProduct,
 } from '@/api/payment'
-import { listResults } from '@/api/results'
+import { createSelfSelectResult, listResults } from '@/api/results'
 import { baseURL, requestErrorMessage } from '@/api/client'
 import type { ResultSnapshotSummary } from '@/api/types'
 import { formatMoney, isTerminalOrder, orderStatusHint, orderStatusLabel, orderTone } from '@/utils/payment-display'
@@ -233,6 +234,19 @@ function copyCodeUrl() {
 
 function goTest() {
   uni.navigateTo({ url: '/pages/test-intro/test-intro' })
+}
+
+async function createQuickResult() {
+  loading.value = true
+  error.value = ''
+  try {
+    await createSelfSelectResult({ type_code: 'INFP', source: 'self_select' })
+    await loadOptions()
+  } catch (e) {
+    error.value = requestErrorMessage(e, '创建自选结果失败，请稍后重试')
+  } finally {
+    loading.value = false
+  }
 }
 
 function goOrders() {
