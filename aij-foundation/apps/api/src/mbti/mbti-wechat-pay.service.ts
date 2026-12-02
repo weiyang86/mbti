@@ -15,6 +15,8 @@ import { SecretRefPort } from "../secret-center/secret-ref";
 const OWNER = "mbti-controlled-test";
 const WECHAT_PROVIDER = "wechat-jsapi";
 const MP_PROVIDER = "wechat-mp-jsapi";
+// Native (QR) payments reuse the official-account merchant appid but need no openid.
+const NATIVE_PROVIDER = "wechat-mp-native";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const providerFor = (channel: WechatPayChannel) => channel === "mp" ? MP_PROVIDER : WECHAT_PROVIDER;
 
@@ -103,21 +105,16 @@ export class MbtiWechatPayService {
       : this.prisma.mbtiWechatIdentity.findUnique({ where: { guestId } });
   }
 
-  async pay(ownerId: string, id: string, channelInput: unknown) {
-    const channel: WechatPayChannel = channelInput === "mp" ? "mp" : "wechat";
-    const provider = providerFor(channel);
-    const config = await this.requireConfig(channel);
+  private async validateOrder(ownerId: string, id: string) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) reject(404, "NOT_FOUND", "资源不存在");
     const order = await this.prisma.mbtiOrder.findFirst({ where: { id, ownerId } });
     if (!order) reject(404, "NOT_FOUND", "资源不存在");
     if (order.status !== "pending") reject(409, "ORDER_STATE", "仅待支付订单可发起微信支付");
-    const identity = await this.identityFor(channel, ownerId);
-    if (!identity) {
-      if (channel === "mp") reject(409, "WECHAT_MP_LOGIN_REQUIRED", "请先在微信内完成公众号授权登录后再支付");
-      reject(409, "WECHAT_LOGIN_REQUIRED", "请先使用微信登录后再支付");
-    }
+  }
 
-    const prepared = await this.prisma.$transaction(async tx => {
+  /** Creates (or reuses) the payment ledger and the provider-specific attempt. */
+  private async prepare(ownerId: string, id: string, provider: string) {
+    return this.prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"mbti-wxpay:" + id},0))`;
       const fresh = await tx.mbtiOrder.findUniqueOrThrow({ where: { id } });
       if (fresh.status !== "pending") reject(409, "ORDER_STATE", "仅待支付订单可发起微信支付");
@@ -169,29 +166,63 @@ export class MbtiWechatPayService {
         ledgerId: ledger.id,
         orderNo: ledger.orderNo,
         attemptId: attempt.id,
-        prepayId: attempt.providerReference || "",
+        providerReference: attempt.providerReference || "",
         amount: fresh.amount,
         currency: fresh.currency,
       };
     }, { maxWait: 5000, timeout: 10000 });
+  }
 
-    let prepayId = prepared.prepayId;
+  async pay(ownerId: string, id: string, channelInput: unknown) {
+    const channel: WechatPayChannel = channelInput === "mp" ? "mp" : "wechat";
+    const provider = providerFor(channel);
+    const config = await this.requireConfig(channel);
+    await this.validateOrder(ownerId, id);
+    const identity = await this.identityFor(channel, ownerId);
+    if (!identity) {
+      if (channel === "mp") reject(409, "WECHAT_MP_LOGIN_REQUIRED", "请先在微信内完成公众号授权登录后再支付");
+      reject(409, "WECHAT_LOGIN_REQUIRED", "请先使用微信登录后再支付");
+    }
+
+    const prepared = await this.prepare(ownerId, id, provider);
+    let prepayId = prepared.providerReference;
     if (!prepayId) {
       prepayId = await this.createJsapiPrepay(config, prepared.orderNo, prepared.amount, identity.openId);
-      await this.prisma.$transaction(async tx => {
-        await tx.paymentAttempt.update({ where: { id: prepared.attemptId }, data: {
-          providerReference: prepayId, status: PaymentAttemptStatus.pending,
-          submittedAt: new Date(), observedAt: new Date(),
-        } });
-        const fresh = await tx.mbtiOrder.findUniqueOrThrow({ where: { id }, select: { paymentOrderId: true } });
-        if (!fresh.paymentOrderId) await tx.mbtiOrder.update({ where: { id }, data: { paymentOrderId: prepared.ledgerId } });
-      }, { maxWait: 5000, timeout: 10000 });
+      await this.recordProviderReference(id, prepared, prepayId);
     }
     return {
       payment_availability: "wechat_jsapi" as const,
       channel,
       pay_params: buildWechatPayParams({ appid: config.appid, prepayId, privateKeyPem: config.privateKeyPem }),
     };
+  }
+
+  /** Native (QR) payment: no WeChat login or openid is required. */
+  async nativePay(ownerId: string, id: string) {
+    const config = await this.requireConfig("mp");
+    await this.validateOrder(ownerId, id);
+    const prepared = await this.prepare(ownerId, id, NATIVE_PROVIDER);
+    let codeUrl = prepared.providerReference;
+    if (!codeUrl) {
+      codeUrl = await this.createNativePrepay(config, prepared.orderNo, prepared.amount);
+      await this.recordProviderReference(id, prepared, codeUrl);
+    }
+    return {
+      payment_availability: "wechat_native" as const,
+      channel: "mp" as const,
+      code_url: codeUrl,
+    };
+  }
+
+  private async recordProviderReference(id: string, prepared: { ledgerId: string; attemptId: string }, reference: string) {
+    await this.prisma.$transaction(async tx => {
+      await tx.paymentAttempt.update({ where: { id: prepared.attemptId }, data: {
+        providerReference: reference, status: PaymentAttemptStatus.pending,
+        submittedAt: new Date(), observedAt: new Date(),
+      } });
+      const fresh = await tx.mbtiOrder.findUniqueOrThrow({ where: { id }, select: { paymentOrderId: true } });
+      if (!fresh.paymentOrderId) await tx.mbtiOrder.update({ where: { id }, data: { paymentOrderId: prepared.ledgerId } });
+    }, { maxWait: 5000, timeout: 10000 });
   }
 
   private async createJsapiPrepay(config: WechatPayConfig, orderNo: string, amount: number, openId: string) {
@@ -228,6 +259,41 @@ export class MbtiWechatPayService {
       reject(503, "WECHAT_PAY_UNAVAILABLE", "微信支付下单失败，请稍后重试");
     }
     return payload.prepay_id;
+  }
+
+  private async createNativePrepay(config: WechatPayConfig, orderNo: string, amount: number) {
+    const path = "/v3/pay/transactions/native";
+    const body = JSON.stringify({
+      appid: config.appid,
+      mchid: config.mchid,
+      description: "MBTI 套装",
+      out_trade_no: orderNo,
+      notify_url: config.notifyUrl,
+      amount: { total: amount, currency: "CNY" },
+    });
+    let response: Response;
+    try {
+      response = await fetch(config.apiBase + path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: buildWechatAuthorization({
+            mchid: config.mchid, serialNo: config.serialNo, privateKeyPem: config.privateKeyPem,
+            method: "POST", path, body,
+          }),
+        },
+        body,
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      reject(503, "WECHAT_PAY_UNAVAILABLE", "微信支付下单超时，请稍后重试");
+    }
+    const payload = await response.json().catch(() => null) as { code_url?: unknown; code?: unknown; message?: unknown } | null;
+    if (!response.ok || !payload || typeof payload.code_url !== "string" || !payload.code_url) {
+      reject(503, "WECHAT_PAY_UNAVAILABLE", "微信支付下单失败，请确认商户已开通 Native 支付");
+    }
+    return payload.code_url;
   }
 
   async notify(headers: IncomingHttpHeaders, rawBody?: Buffer) {
@@ -284,9 +350,9 @@ export class MbtiWechatPayService {
     }
     const ledger = await this.prisma.paymentOrder.findUnique({ where: { orderNo: transaction.out_trade_no }, include: { attempts: { orderBy: { attemptNumber: "desc" } } } });
     if (!ledger || ledger.payableOwner !== OWNER) reject(404, "NOT_FOUND", "支付订单不存在");
-    const attempt = ledger.attempts.find(item => item.providerCode === WECHAT_PROVIDER || item.providerCode === MP_PROVIDER);
+    const attempt = ledger.attempts.find(item => item.providerCode === WECHAT_PROVIDER || item.providerCode === MP_PROVIDER || item.providerCode === NATIVE_PROVIDER);
     if (!attempt) reject(404, "NOT_FOUND", "支付尝试不存在");
-    const channel: WechatPayChannel = attempt.providerCode === MP_PROVIDER ? "mp" : "wechat";
+    const channel: WechatPayChannel = attempt.providerCode === WECHAT_PROVIDER ? "wechat" : "mp";
     const provider = attempt.providerCode;
     const chosen = candidates.find(item => item.channel === channel &&
       (typeof item.transaction.appid !== "string" || item.transaction.appid === item.config.appid));
@@ -298,7 +364,7 @@ export class MbtiWechatPayService {
     const mbtiOrderId = ledger.payableReference;
     const mbtiOrder = await this.prisma.mbtiOrder.findUnique({ where: { id: mbtiOrderId }, select: { ownerId: true } });
     if (!mbtiOrder) reject(404, "NOT_FOUND", "业务订单不存在");
-    if (typeof transaction.payer?.openid === "string") {
+    if (provider !== NATIVE_PROVIDER && typeof transaction.payer?.openid === "string") {
       const identity = await this.identityFor(channel, mbtiOrder.ownerId);
       if (!identity || identity.openId !== transaction.payer.openid) reject(400, "INVALID_CALLBACK", "支付人与下单身份不一致");
     }

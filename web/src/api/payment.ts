@@ -147,8 +147,16 @@ export function requestWechatPay(orderId: string, channel: WechatPayChannel = pa
   )
 }
 
-/** WeChat-browser JSAPI invocation for the official-account channel. */
-export function requestWechatH5Pay(params: WechatPayParams): Promise<void> {
+/** Native (QR) payment: no WeChat login or openid is required. */
+export function requestNativePay(orderId: string) {
+  requireOnline()
+  return request<{ payment_availability: 'wechat_native'; channel: 'mp'; code_url: string }>(
+    `/orders/${encodeURIComponent(orderId)}/native-pay`,
+    { method: 'POST' },
+  )
+}
+
+/** WeChat-browser JSAPI invocation for the official-account channel. */export function requestWechatH5Pay(params: WechatPayParams): Promise<void> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined') { reject(new Error('请在微信中打开后支付')); return }
     const bridge = (window as unknown as { WeixinJSBridge?: { invoke(name: string, params: Record<string, string>, done: (result: { err_msg?: string }) => void): void } }).WeixinJSBridge

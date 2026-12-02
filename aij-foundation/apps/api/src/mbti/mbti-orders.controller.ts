@@ -22,6 +22,10 @@ export class MbtiOrdersController {
   pay(@Req() req: GuestRequest, @Param("id") id: string, @Headers("x-mbti-pay-channel") channel: unknown) {
     return this.wechatPay.pay(req.mbtiOwnerId, id, channel);
   }
+  @Post("orders/:id/native-pay") @HttpCode(200) @Header("Cache-Control", "no-store")
+  nativePay(@Req() req: GuestRequest, @Param("id") id: string) {
+    return this.wechatPay.nativePay(req.mbtiOwnerId, id);
+  }
   @Get("orders") @Header("Cache-Control", "no-store") list(@Req() req: GuestRequest, @Query("limit") limit: unknown, @Query("cursor") cursor: unknown) { return this.orders.list(req.mbtiOwnerId, limit, cursor); }
   @Get("orders/:id") @Header("Cache-Control", "no-store") status(@Req() req: GuestRequest, @Param("id") id: string) { return this.orders.status(req.mbtiOwnerId, id); }
   @Get("entitlements/me") @Header("Cache-Control", "no-store") entitlements(@Req() req: GuestRequest) { return this.orders.entitlements(req.mbtiOwnerId); }
