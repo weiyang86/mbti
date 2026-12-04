@@ -49,7 +49,7 @@
           <text class="em">{{ buddy.type_code }}</text>
         </view>
         <view class="p">{{ buddy.tagline || buddy.type_name }}</view>
-        <text class="small">{{ sharedText(buddy) }} · {{ buddy.exchange_status === 'accepted' ? '已交换名片' : '示例用户' }}</text>
+        <text class="small">{{ sharedText(buddy) }}{{ buddy.exchange_status === 'accepted' ? ' · 已交换名片' : '' }}</text>
       </view>
       <text class="span">↗</text>
     </view>

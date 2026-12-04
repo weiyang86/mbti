@@ -25,7 +25,7 @@
           <view v-if="shown.interests.length" class="choice-row">
             <text v-for="item in shown.interests" :key="item" class="tag">{{ item }}</text>
           </view>
-          <view class="tiny" style="margin-top: 14px">AI 示例人物 · 趣味人格探索</view>
+          <view class="tiny" style="margin-top: 14px">AI 生成形象 · 趣味人格探索</view>
         </view>
       </view>
 

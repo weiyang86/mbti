@@ -247,10 +247,10 @@ function defaultCaption(k: PlatformKey) {
   const quote = currentQuote(t)
   const lead = published.content?.caption || `同样是 ${t}，我也有自己的主角感。`
   if (k === 'douyin') {
-    return `四个字母说不完我。\n${t} · ${names}\n${quote}\n晒出我的 MBTI 主角卡。#MBTI搭子 #MBTI\n画面为 AI 示例人物。`
+    return `四个字母说不完我。\n${t} · ${names}\n${quote}\n晒出我的 MBTI 主角卡。#MBTI搭子 #MBTI\n画面为 AI 生成形象。`
   }
   const likes = interests.value.length ? interests.value.join('、') : '探索生活里的新鲜事'
-  return `${lead}\n${quote}\n最近喜欢：${likes}。\n换了张 MBTI 名片，也换个方式认识我。\n#MBTI搭子 #MBTI #人格名片\n图片为 AI 示例，类型仅作趣味参考。`
+  return `${lead}\n${quote}\n最近喜欢：${likes}。\n换了张 MBTI 名片，也换个方式认识我。\n#MBTI搭子 #MBTI #人格名片\n图片为 AI 生成形象，类型仅作趣味参考。`
 }
 
 function switchPlatform(key: PlatformKey) {

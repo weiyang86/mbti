@@ -27,7 +27,7 @@
           <text class="strong">{{ latestType }}</text>
           <view class="p">{{ quoteText }}</view>
         </view>
-        <text class="small">AI 示例人物 · 文字按填写内容排版</text>
+        <text class="small">AI 生成形象 · 文字按填写内容排版</text>
       </view>
 
       <view class="field">

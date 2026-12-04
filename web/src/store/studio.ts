@@ -129,7 +129,7 @@ export function purchasePlan(tier: PlanTier, success = true) {
   const upgrade = studio.tier === 1 && tier === 2
   const amount = upgrade ? 10 : tier === 1 ? 9.9 : 19.9
   const order: StudioOrder = {
-    id: `MOCK-${Date.now().toString(36).toUpperCase()}`,
+    id: `LOCAL-${Date.now().toString(36).toUpperCase()}`,
     tier,
     amount,
     status: success ? 'paid' : 'failed',
@@ -191,7 +191,7 @@ export function redeemCode(input: string) {
   if (studio.tier >= tier) return { ok: false, message: '已拥有该套装，无需重复兑换' }
   studio.redeemed.push(code)
   studio.orders.push({
-    id: `MOCK-CODE-${Date.now().toString(36).toUpperCase()}`,
+    id: `LOCAL-CODE-${Date.now().toString(36).toUpperCase()}`,
     tier,
     amount: 0,
     status: 'paid',

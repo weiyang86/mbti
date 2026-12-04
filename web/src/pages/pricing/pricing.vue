@@ -63,7 +63,7 @@
             <text class="span">{{ nickname }} / {{ typeName }}</text>
           </view>
         </view>
-        <text class="preview-badge">AI 示例人物</text>
+        <text class="preview-badge">AI 生成形象</text>
       </view>
 
       <view class="style-pills">
@@ -155,7 +155,7 @@
             <text class="b">{{ payPriceLabel }}</text>
           </view>
         </view>
-        <view class="p">{{ payProduct?.tier === 2 ? '包含晒图套装；照片功能即将开放，当前使用示例人物素材。' : '海报 + 同款头像 + 相处卡 + 配文。' }}</view>
+        <view class="p">{{ payProduct?.tier === 2 ? '包含晒图套装；照片生成功能即将开放，当前提供 AI 生成形象。' : '海报 + 同款头像 + 相处卡 + 配文。' }}</view>
         <view class="notice">{{ channelName }} · 一次购买，没有自动续费。</view>
         <view v-if="payError" class="notice warn">{{ payError }}</view>
         <view class="btnrow mt">
@@ -249,8 +249,8 @@ const typeName = computed(() => TYPE_NAMES[typeCode.value] || 'MBTI')
 const declaration = computed(() => DECLARATIONS[typeCode.value] || '四个字母之外，还有不一样的我。')
 const planNotice = computed(() =>
   activeProduct.value?.tier === 2
-    ? '照片功能即将开放，当前套装使用示例人物素材。'
-    : '晒图套装使用原创示例人物，按昵称、MBTI、兴趣和宣言组合个性化排版；正式版人物素材需确保可商用。',
+    ? '照片生成功能即将开放，当前套装提供 AI 生成形象。'
+    : '晒图套装使用 AI 生成形象，按昵称、MBTI、兴趣和宣言组合个性化排版。',
 )
 const unavailableText = computed(() =>
   activeProduct.value?.unavailable_reason === 'FULFILLMENT_UNCONFIGURED'

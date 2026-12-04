@@ -116,12 +116,6 @@ export function revoke(field: ConsentField) {
   persist()
 }
 
-/** 模拟微信手机号授权的返回值；真实接入时替换为 getPhoneNumber 的 code 换号结果。 */
-export function mockPhoneNumber(): string {
-  const tail = String(Math.floor(1000 + Math.random() * 9000))
-  return `138****${tail}`
-}
-
 export function displayName(): string {
   return account.profile.nickname.trim() || '小禾'
 }

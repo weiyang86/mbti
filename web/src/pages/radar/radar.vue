@@ -66,7 +66,7 @@ import { getRadarParticipation, getSameTypeCount, updateRadarParticipation } fro
 import { createRadarController, createRadarViewState } from '@/utils/radar-state'
 import { ensurePublishedConfig, published } from '@/store/published'
 const RADII = [500, 1000, 3000] as const
-/** 示例人数：未接真实位置统计 */
+/** 参与人数：仅匿名统计，不展示任何人的位置 */
 const DEMO_COUNTS: Record<number, number> = { 500: 18, 1000: 43, 3000: 96 }
 const state = reactive(createRadarViewState())
 const controller = createRadarController({ getMyCard, getRadarParticipation, updateRadarParticipation, getSameTypeCount }, state)

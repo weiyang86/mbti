@@ -125,7 +125,7 @@
                 <text class="span">{{ displayName }} / {{ typeName }}</text>
               </view>
             </view>
-            <text class="preview-badge">AI 示例人物</text>
+            <text class="preview-badge">AI 生成形象</text>
           </view>
 
           <view v-else-if="sceneTab === 'avatar'" class="scenario-preview avatar-scenario">

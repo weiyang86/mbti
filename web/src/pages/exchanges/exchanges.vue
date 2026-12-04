@@ -18,7 +18,7 @@
         <view class="page-intro">
           <view class="eyebrow">MBTI BUDDY</view>
           <view class="h1">名片夹还空着</view>
-          <view class="p">先向喜欢的示例搭子发出一张名片。</view>
+          <view class="p">先向喜欢的人发出一张名片。</view>
         </view>
         <button class="btn full" @click="goTab('/pages/discover/discover')">去发现搭子</button>
       </view>
