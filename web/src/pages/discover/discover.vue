@@ -12,8 +12,14 @@
     <text v-if="error" class="error" role="alert">{{ error }}</text>
 
     <view class="notice mb">
-      当前以 {{ myType }} 类型体验。
+      <text v-if="myType">当前以 {{ myType }} 类型体验。</text>
+      <text v-else>还没有设置 MBTI 类型，先选一个类型再按同型筛选。</text>
       <text class="textbtn" @click="goTab('/pages/card/card')">选择我的 MBTI →</text>
+    </view>
+
+    <view v-if="myCard && !myCard.discoverable" class="notice mb">
+      你还没有开启公开名片，其他用户暂时无法在发现页看到你。
+      <text class="textbtn" @click="goTab('/pages/card/card')">去开启 →</text>
     </view>
 
     <view class="exchange-shortcuts">
@@ -58,7 +64,7 @@
       v-if="loaded && !loading && !items.length"
       state="empty"
       :title="mode === 'same' ? `暂时没有同型 ${myType} 的搭子` : '这一组暂时没有可查看的搭子'"
-      :description="mode === 'same' ? '可以切换到推荐分组，看看不同类型的人。' : '可以在「我的」中管理屏蔽列表，或切换到同型分组。'"
+      :description="mode === 'same' ? '可以切换到推荐分组，看看不同类型的人。' : '等更多用户完成测试并开启公开名片后，就能在这里看到他们；你也可以先开启自己的公开名片。'"
     >
       <button v-if="mode === 'same'" class="btn secondary full" @click="switchMode('recommend')">看看推荐搭子</button>
     </StateView>
@@ -72,7 +78,7 @@
       {{ loadingMore ? '正在加载…' : '加载更多搭子' }}
     </button>
 
-    <view class="fine mt">全部为虚构成年人资料。没有聊天、评论或自由发布动态的入口。</view>
+    <view class="fine mt">这里只展示已主动开启公开名片的真实用户。没有聊天、评论或自由发布动态的入口。</view>
   <proto-tabbar />
   <proto-footer />
   </view>
@@ -121,7 +127,7 @@ async function load() {
     let latestType = ''
     try { latestType = (await listResults({ limit: 1 })).items[0]?.type_code || '' } catch { latestType = '' }
     // 同型筛选以最近一次测试结果为准，名片里保存的类型只作兜底
-    myType.value = latestType || card.type_code || 'INFP'
+    myType.value = latestType || card.type_code || ''
     const limit = displayLimit.value || (published.discovery?.daily ?? LIMITS.discovery)
     displayLimit.value = limit
     const list = mode.value === 'same' && myType.value

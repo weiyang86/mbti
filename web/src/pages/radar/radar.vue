@@ -5,8 +5,8 @@
 
     <view class="page-intro">
       <view class="eyebrow">SAME TYPE RADAR / 同型雷达</view>
-      <view class="h1">周边 {{ radiusLabel }}，<text class="line">有多少个同型的你？</text></view>
-      <view class="p">查看自愿参与者的类型人数，不展示任何人的具体位置。</view>
+      <view class="h1">和你同型的人，<text class="line">已经在这里了。</text></view>
+      <view class="p">只显示匿名人数统计，不采集位置，也不展示附近的人。</view>
     </view>
 
     <view class="radar-visual">
@@ -14,19 +14,10 @@
       <view class="radar-ring r2" />
       <view class="radar-ring r3" />
       <view class="radar-center">
-        <text class="span">{{ state.typeCode || 'INFP' }} / {{ radiusLabel }}</text>
-        <text class="strong">{{ demoCount }}</text>
+        <text class="span">{{ state.typeCode || '未设置类型' }}</text>
+        <text class="strong">{{ countValue }}</text>
         <text class="b">{{ countLabel }}</text>
       </view>
-    </view>
-
-    <view class="radius-tabs">
-      <button
-        v-for="radius in RADII"
-        :key="radius"
-        :class="{ active: state.radius === radius }"
-        @click="controller.setRadius(radius)"
-      >{{ radius === 500 ? '500 米' : `${radius / 1000} 公里` }}</button>
     </view>
 
     <StateView v-if="state.loading" state="loading" title="正在读取本人类型和参与状态…" />
@@ -48,11 +39,11 @@
 
     <view class="radar-rules">
       <view class="h3">看见同类，不暴露行踪。</view>
-      <view class="p">主动加入、可随时关闭；少于 10 人时仅显示“人数较少”，不展示精确人数或个人轨迹。</view>
+      <view class="p">主动加入、可随时关闭；统计只覆盖已加入且同类型的用户，少于 10 人时仅显示“人数较少”，不展示精确人数或个人轨迹。</view>
       <view class="p">参与不等于位置授权，也不会更改名片公开范围或联系方式授权；私密名片也可以参与。</view>
     </view>
 
-    <button class="btn secondary full" @click="goDiscover">去看非位置推荐的 MBTI 搭子</button>
+    <button class="btn secondary full" @click="goDiscover">去看 MBTI 搭子发现页</button>
   <proto-footer />
   </view>
 </template>
@@ -64,24 +55,36 @@ import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { getMyCard } from '@/api/cards'
 import { getRadarParticipation, getSameTypeCount, updateRadarParticipation } from '@/api/radar'
 import { createRadarController, createRadarViewState } from '@/utils/radar-state'
-import { ensurePublishedConfig, published } from '@/store/published'
-const RADII = [500, 1000, 3000] as const
-/** 参与人数：仅匿名统计，不展示任何人的位置 */
-const DEMO_COUNTS: Record<number, number> = { 500: 18, 1000: 43, 3000: 96 }
+import { ensurePublishedConfig } from '@/store/published'
 const state = reactive(createRadarViewState())
 const controller = createRadarController({ getMyCard, getRadarParticipation, updateRadarParticipation, getSameTypeCount }, state)
 onShow(async () => {
   await ensurePublishedConfig()
-  if (published.discovery?.radius) state.radius = published.discovery.radius as typeof state.radius
   controller.enter()
 })
 onHide(controller.leave)
 onUnload(controller.leave)
 
-const radiusLabel = computed(() => (state.radius === 500 ? '500 米' : `${state.radius / 1000} 公里`))
 const ctaDisabled = computed(() => state.loading || state.saving || state.needsReload)
-const demoCount = computed(() => (state.enrolled === true ? DEMO_COUNTS[state.radius] : '—'))
-const countLabel = computed(() => (state.enrolled === true ? '位同型参与者' : '先选择体验状态'))
+/** 匿名统计：ok 显示精确人数，人数过少只显示“较少”。 */
+const countValue = computed(() => {
+  if (state.enrolled !== true) return '—'
+  const stats = state.statistics
+  if (stats.kind === 'ready') return stats.count
+  if (stats.kind === 'insufficient') return '较少'
+  return '—'
+})
+const countLabel = computed(() => {
+  if (state.enrolled !== true) return '加入后查看同型人数'
+  switch (state.statistics.kind) {
+    case 'ready': return '位同型参与者'
+    case 'insufficient': return '同型人数较少'
+    case 'missing_type': return '请先设置 MBTI 类型'
+    case 'loading': return '正在统计'
+    case 'error': return '统计暂不可用'
+    default: return '暂无统计'
+  }
+})
 
 function join() {
   if (ctaDisabled.value) return
@@ -111,13 +114,6 @@ function goDiscover() { uni.switchTab({ url: '/pages/discover/discover', fail: (
   font-size: 12px;
   line-height: 1.7;
   color: #286747;
-}
-.radius-tabs button,
-.radius-tabs uni-button {
-  padding: 1px 6px;
-}
-.radius-tabs button.dim {
-  opacity: 0.55;
 }
 .radar-rules .h3 {
   font-weight: 700;

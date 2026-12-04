@@ -35,7 +35,7 @@
 
     <view class="panel">
       <view class="h3">我的订单与权益</view>
-      <view class="p fine">数据来自服务端订单与权益，不会产生真实扣款。</view>
+      <view class="p fine">数据来自服务端订单与权益。</view>
       <view v-for="order in orders" :key="order.id" class="order">
         <view class="order-info">
           <text class="b">{{ productName(order.product_code) }}</text>
@@ -57,12 +57,14 @@
       <view class="mini-list">
         <button class="btn secondary full" @click="goTab('/pages/card/card')">管理公开范围</button>
         <button class="btn secondary full" @click="go('/pages/buddies/blocked')">管理屏蔽列表</button>
-        <button class="btn ghost full" @click="toastRedeem">兑换体验码</button>
+        <button class="btn ghost full" @click="toastRedeem">兑换码</button>
+        <button class="btn ghost full" @click="go('/pages/agreement/user')">用户协议</button>
+        <button class="btn ghost full" @click="go('/pages/agreement/privacy')">隐私政策</button>
       </view>
     </view>
 
     <view class="p fine mt">
-      本机进度可保存。 联系方式与照片仅保留在当前页面内存。
+      本机进度可保存。个人资料与联系方式由你自主管理。
     </view>
   <proto-tabbar />
   <proto-footer />
@@ -99,9 +101,9 @@ const entitlements = ref<Entitlement[]>([])
 const ordersError = ref('')
 
 const avatarSrc = computed(() => account.profile.avatar || '/static/share-style-illustration.webp')
-const displayType = computed(() => card.value?.type_code || latestResult.value?.type_code || 'INFP')
+const displayType = computed(() => card.value?.type_code || latestResult.value?.type_code || '')
 const tier = computed(() => entitledTier(entitlements.value))
-const typeLine = computed(() => `${displayType.value} · ${tier.value ? PLAN_NAMES[tier.value] : '免费基础用户'}`)
+const typeLine = computed(() => `${displayType.value || '未设置类型'} · ${tier.value ? PLAN_NAMES[tier.value] : '免费基础用户'}`)
 
 onShow(async () => {
   ordersError.value = ''

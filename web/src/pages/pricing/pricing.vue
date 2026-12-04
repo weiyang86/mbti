@@ -30,7 +30,7 @@
         </view>
         <view class="h3">头像也要有我的 MBTI 气质。</view>
         <view class="p">同款 1:1 头像，可单独下载。</view>
-        <text class="preview-badge">AI 虚构人物样例</text>
+        <text class="preview-badge">AI 生成形象</text>
       </view>
 
       <view v-else-if="scene === 'meet'" class="scenario-preview meet-scenario">

@@ -12,7 +12,7 @@
         <view class="buddy-avatar large" :style="{ background: avatarTint(buddy.id).bg }">
           <text>{{ avatarText }}</text>
         </view>
-        <text class="tag">虚构成年人资料</text>
+        <text class="tag">公开名片</text>
         <view class="h1">
           {{ displayBuddyName(buddy.nickname, buddy.id) }}
           <text class="em">{{ buddy.type_code }}</text>

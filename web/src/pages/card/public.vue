@@ -7,6 +7,9 @@
     </view>
 
     <StateView v-if="loading" state="loading" title="正在读取公开名片…" />
+    <StateView v-else-if="!id" state="empty" title="没有可展示的公开名片" description="请从发现页或名片夹打开一张公开名片。">
+      <button class="btn secondary full" @click="goTab('/pages/discover/discover')">去发现搭子</button>
+    </StateView>
     <StateView v-else-if="error && !shown" state="error" title="公开名片读取失败" :description="error">
       <button class="btn secondary full" @click="load">重新加载</button>
     </StateView>
@@ -52,7 +55,7 @@
       <text v-if="shown.manual" class="fine">依据当前类型的模板建议，可按真实相处调整。</text>
     </template>
 
-    <view class="notice mt">这里只展示公开名片，不含联系方式。当前是本机公开页预览。</view>
+    <view class="notice mt">这里只展示公开名片，不含联系方式。</view>
     <view class="btn full mt" @click="goTab('/pages/discover/discover')">去交换一张 MBTI 名片</view>
   <proto-footer />
   </view>
@@ -70,16 +73,7 @@ const id = ref('')
 const card = ref<PublicCard | null>(null)
 const loading = ref(false)
 const error = ref('')
-const SAMPLE_CARD: PublicCard = {
-  id: 'demo-public',
-  nickname: '小禾',
-  type_code: 'INFP',
-  type_name: '理想收藏家',
-  declaration: '温柔有自己的方向。',
-  interests: ['摄影', '音乐', '散步'],
-  style: 'illustration',
-}
-const shown = computed(() => card.value || (id.value ? null : SAMPLE_CARD))
+const shown = computed(() => card.value)
 onLoad((query) => { id.value = typeof query?.id === 'string' ? query.id : '' })
 onShow(load)
 async function load() {

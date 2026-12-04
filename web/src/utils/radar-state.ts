@@ -1,12 +1,13 @@
 import { HttpError } from '@/api/client'
-import type { RadarParticipation, RadarRadius, SameTypeCount } from '@/api/radar'
+import type { RadarParticipation, SameTypeCount } from '@/api/radar'
 
 type Statistics =
-  | { kind: 'idle' | 'loading' | 'not_enrolled' | 'missing_type' | 'unavailable' }
+  | { kind: 'idle' | 'loading' | 'not_enrolled' | 'missing_type' | 'insufficient' }
+  | { kind: 'ready'; count: number }
   | { kind: 'error'; message: string }
 export function createRadarViewState() {
   return {
-    typeCode: '', enrolled: null as boolean | null, radius: 500 as RadarRadius,
+    typeCode: '', enrolled: null as boolean | null,
     loading: false, saving: false, needsReload: true, error: '', notice: '',
     statistics: { kind: 'idle' } as Statistics,
   }
@@ -25,7 +26,7 @@ interface RadarApi {
   getMyCard(): Promise<{ type_code: string }>
   getRadarParticipation(): Promise<RadarParticipation>
   updateRadarParticipation(body: RadarParticipation): Promise<RadarParticipation>
-  getSameTypeCount(params: { type_code: string; radius_m: RadarRadius }): Promise<SameTypeCount>
+  getSameTypeCount(params: { type_code: string }): Promise<SameTypeCount>
 }
 
 // Lifecycle and selection generations fence every asynchronous read. Nothing is persisted here.
@@ -42,16 +43,16 @@ export function createRadarController(api: RadarApi, state = createRadarViewStat
     if (!hasRadarType(state.typeCode)) { state.statistics = { kind: 'missing_type' }; return }
     if (!state.enrolled) { state.statistics = { kind: 'not_enrolled' }; return }
     const type = state.typeCode
-    const radius = state.radius
     state.statistics = { kind: 'loading' }
     const valid = () => active && ticket === countRevision && state.enrolled === true
-      && state.typeCode === type && state.radius === radius && !state.needsReload
+      && state.typeCode === type && !state.needsReload
     try {
-      const result = await api.getSameTypeCount({ type_code: type, radius_m: radius })
+      const result = await api.getSameTypeCount({ type_code: type })
       if (!valid()) return
-      state.statistics = result.reason === 'location_source_not_configured'
-        ? { kind: 'unavailable' }
-        : { kind: 'error', message: '参与状态可能已变化，请重新读取确认。' }
+      if (result.status === 'ok') state.statistics = { kind: 'ready', count: result.count ?? 0 }
+      else if (result.status === 'insufficient') state.statistics = { kind: 'insufficient' }
+      // 本地已确认参与，服务端却返回未参与：视为状态不一致，要求重新读取。
+      else state.statistics = { kind: 'error', message: '参与状态可能已变化，请重新读取确认。' }
     } catch (error) {
       if (valid()) state.statistics = { kind: 'error', message: radarErrorMessage(error, '统计请求失败') }
     }
@@ -98,14 +99,8 @@ export function createRadarController(api: RadarApi, state = createRadarViewStat
       }
     }
   }
-  function setRadius(radius: RadarRadius) {
-    if (![500, 1000, 3000].includes(radius) || state.saving || state.loading || state.needsReload) return
-    state.radius = radius
-    clearStatistics()
-    return refreshStatistics()
-  }
   return {
-    state, load, save, setRadius, refreshStatistics,
+    state, load, save, refreshStatistics,
     enter() { active = true; ++revision; clearStatistics(); return load() },
     leave() { active = false; ++revision; clearStatistics(); state.loading = false; state.needsReload = true; state.error = ''; state.notice = '' },
   }

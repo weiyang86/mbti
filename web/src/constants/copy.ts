@@ -46,7 +46,6 @@ export const DEMO_COPY = reactive({
   badge: 'V0.4 · 在线体验版',
   link: '了解更多 ↗',
   stateToast: '当前为在线体验版',
-  radarDemoCount: '位同型参与者',
 })
 
 /** Generation page copy, kept central until a backend copy category is approved. */

@@ -389,31 +389,35 @@ test('F5 errors never interpolate private response details; candidate format val
 test('F6 all three operations use the shared identity and no local participation cache', async () => {
   const b = browser(new Map([['mbti_mock_radar_v1', { enrolled: true }]]), (o) => ({
     statusCode: 200, data: o.url.includes('/same-type')
-      ? { count: null, status: 'unavailable', reason: 'location_source_not_configured' }
+      ? { count: 12, status: 'ok' }
       : { enrolled: o.method === 'PUT' ? o.data.enrolled : false },
   }))
   const calls = b.load(apiCode)
   assert.equal((await calls.getRadarParticipation()).enrolled, false)
   assert.equal((await calls.updateRadarParticipation({ enrolled: true, owner_id: 'forged' })).enrolled, true)
-  assert.equal((await calls.getSameTypeCount({ type_code: 'ESTJ', radius_m: 1000 })).reason, 'location_source_not_configured')
+  assert.equal((await calls.getSameTypeCount({ type_code: 'ESTJ' })).count, 12)
   await calls.getSameTypeCount()
   assert.equal(b.calls.filter((o) => o.url.endsWith('/auth/guest')).length, 1)
   assert.deepEqual(b.calls.slice(1).map((o) => [o.method, o.url.slice(api.length)]), [
     ['GET', '/radar/participation'], ['PUT', '/radar/participation'],
-    ['GET', '/radar/same-type?type_code=ESTJ&radius_m=1000'], ['GET', '/radar/same-type'],
+    ['GET', '/radar/same-type?type_code=ESTJ'], ['GET', '/radar/same-type'],
   ])
   assert.deepEqual(JSON.parse(JSON.stringify(b.calls[2].data)), { enrolled: true })
   assert.deepEqual([...b.storage.keys()], ['mbti_mock_radar_v1', guestKey])
   assert.ok(b.calls.slice(1).every((o) => o.header['X-Guest-Token'] === 'synthetic-guest'))
 })
 
-test('F6 malformed successes, unsupported counts/status/reasons never become low sample or unavailable', async () => {
-  for (const response of [null, {}, { count: null }, { count: 0, status: 'available', reason: null },
-    { count: null, status: 'low_sample', reason: 'below_minimum_sample' },
-    { count: null, status: 'unavailable', reason: 'unknown' },
-    { count: null, status: 'unavailable', reason: 'not_enrolled', owner_id: 'unexpected' }]) {
+test('F6 malformed counts never become a false or low-sample population', async () => {
+  for (const response of [null, {}, { count: null }, { count: 0, status: 'available' },
+    { count: null, status: 'low_sample' }, { count: null, status: 'unavailable' },
+    { count: 5, status: 'insufficient' }, { count: -1, status: 'ok' },
+    { count: null, status: 'not_enrolled', extra: true }]) {
     const b = browser(new Map(), () => ({ statusCode: 200, data: response }))
     await assert.rejects(b.load(apiCode).getSameTypeCount(), /响应格式/)
+  }
+  for (const response of [{ count: 12, status: 'ok' }, { count: null, status: 'insufficient' }, { count: null, status: 'not_enrolled' }]) {
+    const b = browser(new Map(), () => ({ statusCode: 200, data: response }))
+    assert.deepEqual(JSON.parse(JSON.stringify(await b.load(apiCode).getSameTypeCount())), response)
   }
   for (const response of [{}, { enrolled: 'false' }, { enrolled: false, extra: true }, []]) {
     const b = browser(new Map(), () => ({ statusCode: 200, data: response }))
@@ -440,7 +444,7 @@ const deferred = () => {
   return { promise, resolve, reject }
 }
 const flush = () => new Promise(setImmediate)
-const unavailable = { count: null, status: 'unavailable', reason: 'location_source_not_configured' }
+const ready = { count: 12, status: 'ok' }
 function radarHarness(overrides = {}) {
   let enrolled = false
   let type = 'ESTJ'
@@ -450,14 +454,14 @@ function radarHarness(overrides = {}) {
     getMyCard: async () => ({ type_code: type }),
     getRadarParticipation: async () => ({ enrolled }),
     updateRadarParticipation: async (body) => { writes.push(body.enrolled); enrolled = body.enrolled; return { enrolled } },
-    getSameTypeCount: async (params) => { queries.push(params); return unavailable },
+    getSameTypeCount: async (params) => { queries.push(params); return ready },
     ...overrides,
   }
   const controller = browser().load(radarStateCode).createRadarController(api)
   return { ...controller, writes, queries, setType: (next) => { type = next }, setEnrolled: (next) => { enrolled = next } }
 }
 
-test('F6 view separates no type, not enrolled, loading, unavailable and failure; missing type never uses an example', async () => {
+test('F6 view separates no type, not enrolled, loading, ready and failure; missing type never uses an example', async () => {
   const h = radarHarness()
   h.setType('')
   await h.enter()
@@ -469,7 +473,8 @@ test('F6 view separates no type, not enrolled, loading, unavailable and failure;
   await h.load()
   assert.equal(h.state.statistics.kind, 'not_enrolled')
   await h.save(true)
-  assert.equal(h.state.statistics.kind, 'unavailable')
+  assert.equal(h.state.statistics.kind, 'ready')
+  assert.equal(h.state.statistics.count, 12)
   assert.equal(h.state.enrolled, true)
   assert.equal(h.queries[0].type_code, 'INFP')
   h.setType('')
@@ -498,7 +503,7 @@ test('F6 PUT locks duplicate clicks, consumes confirmed response, and requires G
   h.setEnrolled(true)
   await h.load()
   assert.equal(h.state.enrolled, true)
-  assert.equal(h.state.statistics.kind, 'unavailable')
+  assert.equal(h.state.statistics.kind, 'ready')
   const response = radarHarness({ updateRadarParticipation: async () => ({ enrolled: false }) })
   await response.enter()
   await response.save(true)
@@ -517,12 +522,12 @@ test('F6 exit clears statistics immediately and late count responses cannot rest
   await h.save(false)
   assert.equal(h.state.enrolled, false)
   assert.equal(h.state.statistics.kind, 'not_enrolled')
-  slow.resolve(unavailable)
+  slow.resolve(ready)
   await join
   assert.equal(h.state.statistics.kind, 'not_enrolled')
 })
 
-test('F6 radius, reload/type changes and page lifecycle invalidate old statistics responses', async () => {
+test('F6 reload/type changes and page lifecycle invalidate old statistics responses', async () => {
   const pending = []
   const h = radarHarness({ getSameTypeCount: (params) => {
     const d = deferred(); pending.push({ ...d, params }); return d.promise
@@ -530,35 +535,33 @@ test('F6 radius, reload/type changes and page lifecycle invalidate old statistic
   await h.enter()
   const join = h.save(true)
   await flush()
-  const radius = h.setRadius(1000)
-  pending[0].resolve(unavailable)
-  await join
-  assert.equal(h.state.statistics.kind, 'loading')
-  assert.equal(pending[1].params.radius_m, 1000)
+  assert.equal(pending.length, 1)
+  assert.equal(pending[0].params.type_code, 'ESTJ')
   h.setType('ENTJ')
   const reload = h.load()
   await flush()
-  pending[1].reject(new Error('stale HTTP failure'))
-  await radius
+  pending[0].resolve(ready)
+  await join
   assert.equal(h.state.typeCode, 'ENTJ')
-  assert.equal(h.state.statistics.kind, 'loading')
+  assert.equal(pending.length, 2)
+  assert.equal(pending[1].params.type_code, 'ENTJ')
   h.leave()
-  pending[2].resolve(unavailable)
+  pending[1].resolve(ready)
   await reload
   assert.equal(h.state.statistics.kind, 'idle')
   const reenter = h.enter()
   await flush()
-  assert.equal(h.state.statistics.kind, 'loading')
-  pending[3].resolve(unavailable)
+  assert.equal(pending.length, 3)
+  pending[2].resolve(ready)
   await reenter
-  assert.equal(h.state.statistics.kind, 'unavailable')
+  assert.equal(h.state.statistics.kind, 'ready')
 })
 
 test('F6 requests failing or disagreeing with confirmed participation remain explicit errors', async () => {
   for (const result of ['failure', 'not_enrolled']) {
     const h = radarHarness({ getSameTypeCount: async () => {
       if (result === 'failure') throw new Error('network unavailable')
-      return { count: null, status: 'unavailable', reason: 'not_enrolled' }
+      return { count: null, status: 'not_enrolled' }
     } })
     await h.enter(); await h.save(true)
     assert.equal(h.state.enrolled, true)
@@ -580,7 +583,7 @@ test('F6 hidden PUT completion after reentry reconciles with GET and never repla
   await saving
   assert.equal(h.state.enrolled, true)
   assert.equal(h.state.needsReload, false)
-  assert.equal(h.state.statistics.kind, 'unavailable')
+  assert.equal(h.state.statistics.kind, 'ready')
   assert.equal(writes, 1)
 })
 
