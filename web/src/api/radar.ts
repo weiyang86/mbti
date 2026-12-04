@@ -2,11 +2,11 @@ import { request } from './client'
 
 // F6 internal fallback candidate / needs_human_review, not a published contract.
 export interface RadarParticipation { enrolled: boolean }
-export type RadarRadius = 500 | 1000 | 3000
+/** 匿名聚合：ok 返回人数；人数过少时只返回 insufficient，不暴露精确数字。 */
+export type SameTypeStatus = 'ok' | 'insufficient' | 'not_enrolled'
 export interface SameTypeCount {
-  count: null
-  status: 'unavailable'
-  reason: 'not_enrolled' | 'location_source_not_configured'
+  count: number | null
+  status: SameTypeStatus
 }
 
 function objectWithKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -20,12 +20,15 @@ export function parseRadarParticipation(value: unknown): RadarParticipation {
   return { enrolled: value.enrolled }
 }
 export function parseSameTypeCount(value: unknown): SameTypeCount {
-  if (!objectWithKeys(value, ['count', 'status', 'reason']) || value.count !== null
-    || value.status !== 'unavailable'
-    || (value.reason !== 'not_enrolled' && value.reason !== 'location_source_not_configured')) {
+  if (!objectWithKeys(value, ['count', 'status'])
+    || !['ok', 'insufficient', 'not_enrolled'].includes(value.status as string)) {
     throw new Error('统计响应格式不符合当前约定，请重新读取。')
   }
-  return { count: null, status: 'unavailable', reason: value.reason }
+  const status = value.status as SameTypeStatus
+  if (status === 'ok' ? !Number.isInteger(value.count) || (value.count as number) < 0 : value.count !== null) {
+    throw new Error('统计响应格式不符合当前约定，请重新读取。')
+  }
+  return { count: value.count as number | null, status }
 }
 export async function getRadarParticipation() {
   return parseRadarParticipation(await request<unknown>('/radar/participation'))
@@ -35,9 +38,8 @@ export async function updateRadarParticipation(body: RadarParticipation) {
     method: 'PUT', data: { enrolled: body.enrolled },
   }))
 }
-export async function getSameTypeCount(params: { type_code?: string; radius_m?: RadarRadius } = {}) {
+export async function getSameTypeCount(params: { type_code?: string } = {}) {
   const query: string[] = []
   if (params.type_code !== undefined) query.push(`type_code=${encodeURIComponent(params.type_code)}`)
-  if (params.radius_m !== undefined) query.push(`radius_m=${encodeURIComponent(String(params.radius_m))}`)
   return parseSameTypeCount(await request<unknown>(`/radar/same-type${query.length ? `?${query.join('&')}` : ''}`))
 }

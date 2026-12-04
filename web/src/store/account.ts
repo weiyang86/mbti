@@ -47,8 +47,8 @@ function persist() {
   uni.setStorageSync(PROFILE_KEY, account.profile)
 }
 
-export async function login() {
-  if (account.session) return account.session
+export async function login(force = false) {
+  if (account.session && !force) return account.session
   account.busy = true
   try {
     account.session = await loginWithWeChat()
@@ -63,6 +63,12 @@ export function logout() {
   account.session = null
   account.profile = emptyProfile()
   persist()
+}
+
+/** 仅退出登录：保留本机测试记录、订单与名片数据。 */
+export function logoutSession() {
+  clearSession()
+  account.session = null
 }
 
 export function isLoggedIn(): boolean {
@@ -108,12 +114,6 @@ export function revoke(field: ConsentField) {
     account.profile.phone_at = ''
   }
   persist()
-}
-
-/** 模拟微信手机号授权的返回值；真实接入时替换为 getPhoneNumber 的 code 换号结果。 */
-export function mockPhoneNumber(): string {
-  const tail = String(Math.floor(1000 + Math.random() * 9000))
-  return `138****${tail}`
 }
 
 export function displayName(): string {

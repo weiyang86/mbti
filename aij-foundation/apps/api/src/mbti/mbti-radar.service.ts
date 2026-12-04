@@ -15,8 +15,12 @@ function requireType(code: string | undefined) {
 }
 
 /** Internal candidate: participation is a choice, never location consent.
- * No location source or approved aggregation policy exists; do not count owners here.
+ * Counts are anonymous aggregates only; no location source is read or stored.
  */
+
+/** Below this many other participants, return a coarse state instead of an exact count. */
+const DISCLOSURE_THRESHOLD = 10;
+
 @Injectable()
 export class MbtiRadarService {
   constructor(private readonly prisma: PrismaService, private readonly social: MbtiSocialService,
@@ -64,17 +68,25 @@ export class MbtiRadarService {
   }
 
   async sameType(ownerId: string, url: string) {
-    const query = this.query(url, ["type_code", "radius_m"]);
+    const query = this.query(url, ["type_code"]);
     if (query.type_code !== undefined && !TYPE_METAS.some(item => item.type_code === query.type_code)) invalid();
-    const settings = await this.discoverySettings();
-    const radius = query.radius_m ?? String(settings?.radius ?? 500);
-    if (!["500", "1000", "3000"].includes(radius)) invalid();
     return this.prisma.$transaction(async tx => {
       const type = requireType((await tx.mbtiCard.findUnique({ where: { ownerId }, select: { typeCode: true } }))?.typeCode);
       if (query.type_code !== undefined && query.type_code !== type) reject(422, "RADAR_TYPE_MISMATCH", "查询类型与本人名片不一致");
       const participation = await tx.mbtiRadarParticipation.findUnique({ where: { ownerId }, select: { enrolled: true } });
-      return { count: null, status: "unavailable" as const,
-        reason: participation?.enrolled ? "location_source_not_configured" as const : "not_enrolled" as const };
+      if (!participation?.enrolled) return { count: null, status: "not_enrolled" as const };
+      // Anonymous aggregate: only enrolled owners of the same type, never self, never blocked pairs.
+      // Participation does not require a public card, so discoverable is intentionally not filtered.
+      const count = await tx.mbtiRadarParticipation.count({ where: {
+        enrolled: true, ownerId: { not: ownerId },
+        owner: {
+          card: { is: { typeCode: type } },
+          socialBlocksSent: { none: { active: true, blockedId: ownerId } },
+          socialBlocksReceived: { none: { active: true, blockerId: ownerId } }
+        }
+      } });
+      if (count < DISCLOSURE_THRESHOLD) return { count: null, status: "insufficient" as const };
+      return { count, status: "ok" as const };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 }

@@ -1,7 +1,7 @@
 <template>
   <view class="page">
     <proto-nav />
-    <text v-if="loading" class="notice">正在读取本人名片…</text>
+    <StateView v-if="loading" state="loading" title="正在读取本人名片…" />
     <view v-if="error" class="notice warn">{{ error }}</view>
     <view v-if="success" class="notice green">{{ success }}</view>
 
@@ -40,7 +40,7 @@
           <view v-if="showInterests" class="choice-row">
             <text v-for="item in cardInterests" :key="item" class="tag">{{ item }}</text>
           </view>
-          <view class="tiny" style="margin-top: 14px">AI 示例人物 · 趣味人格探索</view>
+          <view class="tiny" style="margin-top: 14px">AI 生成形象 · 趣味人格探索</view>
         </view>
       </view>
 
@@ -96,11 +96,14 @@
         </view>
         <button
           class="btn secondary full mt"
-          :disabled="busy || (!card.type_code && !card.discoverable)"
+          :disabled="busy || (!card.type_code && !latestType && !card.discoverable)"
           role="switch"
           :aria-checked="card.discoverable"
           @click="setDiscovery"
         >{{ card.discoverable ? '关闭公开与发现' : '开启公开与发现' }}</button>
+        <view v-if="!card.type_code && !latestType" class="p fine">先完成一次测试或选择 MBTI 类型，才能开启公开与发现。</view>
+        <view class="p fine">公开授权：{{ publicAuthLabel }}</view>
+        <text class="textbtn" @click="openDoc('/pages/agreement/privacy')">查看《隐私政策》 →</text>
         <view v-for="row in visibilityRows" :key="row.key" class="settings-row">
           <text class="label">{{ row.label }}</text>
           <button
@@ -195,6 +198,7 @@
 
 <script setup lang="ts">
 import DemoStrip from '@/components/demo-strip.vue'
+import StateView from '@/components/state-view.vue'
 import { computed, reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import AppIcon from '@/components/AppIcon.vue'
@@ -209,6 +213,7 @@ import type { CardStyle, CardVisibility, MyCard } from '@/api/types-social'
 import { TYPE_NAMES, DECLARATIONS } from '@/constants/types'
 import { dateLabel } from '@/constants/journey'
 import { socialErrorMessage } from '@/utils/social-display'
+import { acceptPublicAuthorization, agreement } from '@/store/agreement'
 
 const card = ref<MyCard | null>(null)
 const types = ref<TypeMeta[]>([])
@@ -223,6 +228,7 @@ const latestType = ref('')
 const latestResultId = ref('')
 const latestAt = ref('')
 const entitlements = ref<Entitlement[]>([])
+const entitlementsLoaded = ref(false)
 const form = reactive({ nickname: '', type_code: '', declaration: '', interests: '', style: 'illustration' as CardStyle })
 const styles: { value: CardStyle; label: string }[] = [{ value: 'illustration', label: '插画' }, { value: 'editorial', label: '杂志' }, { value: 'game', label: '游戏' }]
 const visibilityRows: { key: keyof CardVisibility; label: string }[] = [
@@ -289,10 +295,10 @@ async function load() {
       if (!form.type_code && latestType.value) form.type_code = latestType.value
     }).catch(() => { latestType.value = ''; latestResultId.value = ''; latestAt.value = '' }),
     listTypes().then((data) => { types.value = data.items }).catch((e) => { types.value = []; typesError.value = socialErrorMessage(e, '类型列表读取失败，请重新读取') }),
-    getMyEntitlements().then((data) => { entitlements.value = data.items }).catch(() => { entitlements.value = [] }),
+    getMyEntitlements().then((data) => { entitlements.value = data.items; entitlementsLoaded.value = true }).catch(() => { entitlements.value = []; entitlementsLoaded.value = false }),
   ])
-  // 服务端权益是付费态的唯一来源，同步给本地套餐缓存，供「去制作」页判断是否已解锁
-  if (unlockTier.value > studio.tier) {
+  // 服务端权益是付费态的唯一来源，双向同步本地套餐缓存（退款后也要收回）。
+  if (entitlementsLoaded.value && unlockTier.value !== studio.tier) {
     studio.tier = unlockTier.value
     saveStudio()
   }
@@ -329,7 +335,30 @@ function useLatest() {
 function toggleField(key: keyof CardVisibility) {
   if (card.value) patch({ visibility: { [key]: !card.value.visibility[key] } })
 }
-function setDiscovery() { if (card.value) patch({ discoverable: !card.value.discoverable }) }
+const publicAuthLabel = computed(() => {
+  if (!card.value?.discoverable) return '未开启公开'
+  return agreement.public_authorized_at
+    ? `已确认 · ${new Date(agreement.public_authorized_at).toLocaleDateString()}`
+    : '已开启（历史设置）'
+})
+/** 公开名片属于独立授权：开启前再次明确告知展示范围。 */
+function setDiscovery() {
+  if (!card.value || busy.value) return
+  if (card.value.discoverable) { patch({ discoverable: false }); return }
+  // 名片还没保存类型时，先把当前展示的类型一并写入，否则服务端会拒绝公开。
+  const typePatch: UpdateCardBody = !card.value.type_code && latestType.value ? { type_code: latestType.value } : {}
+  uni.showModal({
+    title: '开启公开名片',
+    content: '开启后，其他用户可以在发现页看到你选择公开的昵称、类型、兴趣、自我介绍与相处说明。你可以随时关闭，并逐项调整公开范围。',
+    confirmText: '同意并开启',
+    success: (res) => {
+      if (!res.confirm) return
+      acceptPublicAuthorization()
+      patch({ ...typePatch, discoverable: true })
+    },
+  })
+}
+function openDoc(url: string) { uni.navigateTo({ url }) }
 function openPublic() {
   if (!card.value) return
   if (!card.value.discoverable) {
@@ -344,9 +373,6 @@ function previewAsset() {
   if (!card.value) return
   const url = styleAsset(card.value.style)
   uni.previewImage({ urls: [url], current: url })
-}
-function demoInfo() {
-  uni.showToast({ title: '演示模式，未产生真实操作', icon: 'none' })
 }
 function goTest() { uni.navigateTo({ url: '/pages/test-intro/test-intro' }) }
 function goSelfSelect() { uni.navigateTo({ url: '/pages/self-select/self-select' }) }
